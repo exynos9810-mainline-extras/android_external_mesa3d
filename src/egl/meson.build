@@ -200,6 +200,11 @@ egl_def = custom_target(
   command : gen_vs_module_defs_normal_command,
 )
 
+egl_version_args = {}
+if not with_platform_android
+  egl_version_args = {'version': egl_lib_version, 'soversion': egl_lib_soversion}
+endif
+
 libegl = shared_library(
   egl_lib_name,
   files_egl,
@@ -215,8 +220,7 @@ libegl = shared_library(
   link_depends : [link_deps_for_egl],
   dependencies : [deps_for_egl, dep_dl, dep_libdrm, dep_clock, dep_thread, idep_mesautil],
   install : true,
-  version : egl_lib_version,
-  soversion : egl_lib_soversion,
+  kwargs : egl_version_args,
   name_prefix : host_machine.system() == 'windows' ? 'lib' : [],  # always use lib, but avoid warnings on !windows
   vs_module_defs : egl_def
 )

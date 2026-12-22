@@ -22,6 +22,14 @@ gles2_def = custom_target(
   command : gen_vs_module_defs_normal_command,
 )
 
+gles_version_args = {}
+if not with_platform_android
+  gles_version_args = {
+    'version': '2.0.0',
+    'soversion': host_machine.system() == 'windows' ? '' : '2',
+  }
+endif
+
 libgles2 = shared_library(
   'GLESv2' + get_option('gles-lib-suffix'),
   ['libgles2_public.c', es2_glapi_mapi_tmp_h],
@@ -36,8 +44,7 @@ libgles2 = shared_library(
   include_directories : [inc_mesa, inc_src, inc_include],
   link_with : shared_glapi_lib,
   dependencies : [dep_thread, dep_libdrm, dep_m, dep_dl, idep_mesautilc11],
-  soversion : host_machine.system() == 'windows' ? '' : '2',
-  version : '2.0.0',
+  kwargs : gles_version_args,
   darwin_versions : '3.0.0',
   name_prefix : host_machine.system() == 'windows' ? 'lib' : [],  # always use lib, but avoid warnings on !windows
   install : true,
