@@ -2361,16 +2361,41 @@ panfrost_ptr_unmap(struct pipe_context *pctx, struct pipe_transfer *transfer)
 
          if (prsrc->modifier ==
              DRM_FORMAT_MOD_ARM_16X16_BLOCK_U_INTERLEAVED) {
-            if (panfrost_should_linear_convert(ctx, prsrc, transfer)) {
+            bool linear = panfrost_should_linear_convert(ctx, prsrc, transfer);
+
+            if (linear) {
                pan_resource_afbcp_stop(prsrc);
                panfrost_resource_setup(screen, prsrc, DRM_FORMAT_MOD_LINEAR,
                                        prsrc->image.props.format, 0);
 
-               /* converting the resource from tiled to linear and back
-                * shouldn't increase memory usage...
+               /* The layouts are padded differently: a tiled one to whole
+                * tiles, a linear one to the alignment of the row stride. The
+                * linear layout can be the larger one, and needs a new BO then.
+                * The batches that use the old BO keep it alive.
                 */
-               assert(prsrc->plane.layout.data_size_B <= panfrost_bo_size(bo));
+               if (prsrc->plane.layout.data_size_B > panfrost_bo_size(bo)) {
+                  struct panfrost_bo *newbo = panfrost_bo_create(
+                     dev, prsrc->plane.layout.data_size_B,
+                     bo->flags & ~PAN_BO_DELAY_MMAP, bo->label);
 
+                  if (newbo) {
+                     panfrost_dirty_state_all(ctx);
+                     panfrost_bo_unreference(bo);
+                     prsrc->bo = newbo;
+                     prsrc->plane.base = newbo->ptr.gpu;
+                     bo = newbo;
+                  } else {
+                     /* Keep the layout that fits, and do not try again. */
+                     panfrost_resource_setup(
+                        screen, prsrc,
+                        DRM_FORMAT_MOD_ARM_16X16_BLOCK_U_INTERLEAVED,
+                        prsrc->image.props.format, 0);
+                     linear = false;
+                  }
+               }
+            }
+
+            if (linear) {
                util_copy_rect(
                   bo->ptr.cpu + prsrc->plane.layout.slices[0].offset_B,
                   prsrc->base.format,
